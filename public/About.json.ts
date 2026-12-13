@@ -1,20 +1,15 @@
-const Birthday = new Date("2005-02-17");
-const Today = new Date();
-
-const age = Today.getFullYear() - Birthday.getFullYear();
-
 export const AboutData = {
   name: "Levi Terry",
-  // age: age,
   education: {
     school: "University of Advancing Technology (UAT)",
-    degree:
-      "Robotics and Embedded Systems (B.S.) - Digital Maker and Fabrication (B.S.)",
+    degrees: [
+      "B.S. Robotics and Embedded Systems",
+      "B.S. Digital Maker and Fabrication",
+    ],
     universityWebsite: "https://www.uat.edu/",
-    year: "Senior",
-    expectedGraduation: "May 2026",
+    graduated: "Summer 2026",
   },
-  hobbies: ["Programming", "Gaming"],
+  hobbies: ["Programming", "Gaming", "Off Roading", "Flying"],
   skills: {
     programmingLanguages: [
       "JavaScript",
@@ -28,7 +23,7 @@ export const AboutData = {
     ],
     frameworks: ["React", "Next.js", "Node.js", "Express"],
     databases: ["MongoDB"],
-    tools: ["Fusion 360", "Git", "GitHub", "VS Code", "Netlify", "Bun"],
+    tools: ["Fusion", "Git", "GitHub", "VS Code", "Netlify", "Bun"],
     operatingSystems: ["Windows", "Linux"],
   },
 };

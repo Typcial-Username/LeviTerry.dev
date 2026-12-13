@@ -1,0 +1,101 @@
+/* 404 for the IDE-skinned (dev) pages: styled like an editor that
+   couldn't open a file. Uses the theme variables from globals.css so it
+   follows the light/dark/blue themes. */
+
+.panel {
+  max-width: 44rem;
+  margin: 4rem auto;
+  padding: 0 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  color: var(--clr-text-secondary);
+}
+
+.code {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 4.5rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--clr-json-bracket);
+}
+
+.title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--clr-text-primary);
+}
+
+.error {
+  margin: 0;
+  padding: 0.875rem 1rem;
+  border-left: 3px solid var(--clr-json-bracket);
+  background: var(--clr-accent);
+  border-radius: 0 4px 4px 0;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 0.875rem;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.errorKind {
+  color: var(--clr-json-bracket);
+}
+
+.path {
+  color: var(--clr-json-string);
+}
+
+.actionsLabel {
+  margin: 0.5rem 0 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.actions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.actions a {
+  display: inline-flex;
+  gap: 0.75rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: 4px;
+  color: var(--clr-json-key);
+  text-decoration: none;
+}
+
+.actions a:hover,
+.actions a:focus-visible {
+  background: var(--clr-highlight);
+}
+
+.file {
+  min-width: 9rem;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+
+.hint {
+  color: var(--clr-text-secondary);
+}
+
+.tip {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+kbd.key {
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--clr-border-light);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.8rem;
+}

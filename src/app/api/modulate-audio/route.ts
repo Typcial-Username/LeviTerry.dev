@@ -1,5 +1,4 @@
 // import ffmpeg from 'fluent-ffmpeg'
-import formidable from "formidable";
 import fs from "node:fs/promises";
 import ffmpeg from "fluent-ffmpeg";
 import ffmpegStatic from "ffmpeg-static";
@@ -191,9 +190,3 @@ function modulateAudio(
 
   return result;
 }
-
-export const config = {
-  api: {
-    bodyParser: false,
-  },
-};

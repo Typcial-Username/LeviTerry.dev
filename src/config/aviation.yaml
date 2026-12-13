@@ -1,0 +1,55 @@
+# PRIVATE aviation config. Never move this into public/.
+# Read only by src/lib/aviation/config.ts (server-only). Pages receive
+# just the fields they need; /api/pilot whitelists what goes public.
+
+pilot:
+  name: Levi Terry
+  base: Phoenix, AZ
+  # Where you are on the flight plan: student | private | instrument | commercial | cfi
+  current: student
+
+# Shown in the Credentials section of /fly. Use [brackets] until a value is real.
+credentials:
+  - label: Certificate
+    value: Student pilot
+  - label: Ratings
+    value: "[None yet]"
+  - label: Medical
+    value: "[Class]"
+  - label: Endorsements
+    value: "[None yet]"
+
+training:
+  program: Private pilot ASEL
+  # Ground school sections complete. Update as you go.
+  groundSchool:
+    done: 14
+    total: 23
+  # In order. A dated milestone is done; the latest dated one shows as current.
+  milestones:
+    - label: First lesson
+      date: "2026-12-07"
+    - label: Knowledge test
+      planned: "[DATE]"
+    - label: First solo
+    - label: Solo XC
+    - label: Night
+    - label: Checkride
+
+# Services switch on by certificate. Rates stay here, never in pilot.json.
+services:
+  - id: log
+    enabled: true
+    booking: none
+  - id: cfi # after CFI
+    enabled: false
+    booking: cal
+    # rate: "$00"
+    # deposit: "$00"
+  - id: contract # after Commercial + Instrument
+    enabled: false
+    booking: quote
+    # rate: "$000"
+  - id: ferry # after Commercial + Instrument
+    enabled: false
+    booking: quote

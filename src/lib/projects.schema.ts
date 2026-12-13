@@ -61,14 +61,17 @@ export type GitHubLanguages = z.infer<typeof GitHubLanguages>;
 
 const GitHubTopics = z.array(z.string());
 
+// Matches what portfolio-data's scripts/buildProjects.ts emits
+// (mergeProjectsWithRepos): no name/description/isFork from the build.
 const GitHubInfo = z.object({
-  name: z.string(),
-  description: z.string().nullable(),
+  name: z.string().optional(),
+  description: z.string().nullable().optional(),
   url: z.string(),
   homepageUrl: z.string().nullable(),
   pushedAt: z.string(),
+  lastUpdated: z.string().optional(),
   stars: z.number(),
-  isFork: z.boolean(),
+  isFork: z.boolean().optional(),
   topics: GitHubTopics,
   languages: GitHubLanguages,
 });
@@ -107,7 +110,18 @@ export const ProjectSchema = z.object({
   media: MediaSchema.optional(),
   files: Files.optional(),
 
-  github: GitHubInfo.optional(),
+  github: GitHubInfo.nullable().optional(),
+
+  url: z
+    .url()
+    .optional()
+    .describe("Live site for projects that have one, e.g. https://tailstory.co"),
+  skills: z
+    .array(z.string().min(1))
+    .optional()
+    .describe(
+      "Skills this project demonstrates, e.g. Fusion, C++, KiCad. Shown on /about."
+    ),
 
   status: Status.optional(),
   visibility: z.enum(["public", "private"]).optional(),

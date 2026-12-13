@@ -1,52 +1,69 @@
-import z from "zod";
-import { ProjectsSchema } from "./projects.schema";
-import fs from "node:fs";
-import path from "node:path";
+import "server-only";
+import { z } from "zod";
+import { ProjectsSchema, type Project } from "./projects.schema";
+import snapshot from "../data/projects.snapshot.json";
+
+// Projects come from the portfolio-data repo's built dist/projects.json.
+// A copy is bundled as a fallback so a GitHub outage or a bad push never
+// takes the portfolio down in production.
+//
+//   PORTFOLIO_DATA_URL     override the source (e.g. a branch's raw URL)
+//   PORTFOLIO_DATA_SOURCE  "snapshot" to skip the fetch entirely
+
+export const PORTFOLIO_DATA_URL =
+  process.env.PORTFOLIO_DATA_URL ??
+  "https://raw.githubusercontent.com/Typcial-Username/portfolio-data/refs/heads/main/dist/projects.json";
+
+/** Seconds between refetches. */
+export const PORTFOLIO_REVALIDATE = 3600;
+/** Tag for on-demand revalidation. */
+export const PORTFOLIO_TAG = "portfolio-projects";
 
 export type IncomingProjectsSchema = z.infer<typeof ProjectsSchema>;
 
-export async function getPortfolioData() /*: Promise<
-  IncomingProjectsSchema | undefined
->*/ {
-  const filePath = path.relative(process.cwd(), "public/projects.json");
-
-  if (!fs.existsSync(filePath)) {
-    console.error("File does not exist");
+function parse(data: unknown, source: string): IncomingProjectsSchema {
+  const result = ProjectsSchema.safeParse(data);
+  if (!result.success) {
+    console.error(
+      `[portfolio-data] ${source} failed validation:`,
+      z.flattenError(result.error)
+    );
+    throw new Error(`Invalid projects data from ${source}`);
   }
-
-  const fileContent = fs.readFileSync(filePath);
-
-  let data: IncomingProjectsSchema = JSON.parse(fileContent.toString());
-  return data;
-  // const res = await fetch(
-  //   "https://raw.githubusercontent.com/Typcial-Username/portfolio-data/refs/heads/main/dist/projects.json"
-  //   // {
-  //   //   next: {
-  //   //     revalidate: 60 * 60 * 24,
-  //   //   },
-  //   // }
-  // );
-  // if (!res.ok) {
-  //   throw new Error(`Failed to fetch projects: ${res.status}`);
-  // }
-  // const text = await res.text();
-  // try {
-  //   const data = JSON.parse(text);
-  //   const valid = validateProjects(data);
-  //   if (valid) {
-  //     return data as IncomingProjectsSchema;
-  //   } else {
-  //     return undefined;
-  //   }
-  // } catch {
-  //   console.error("Response was not JSON:", text);
-  // }
+  return result.data;
 }
 
-function validateProjects(schema: any) {
-  if (!ProjectsSchema.safeParse(schema)) {
-    return false;
+/** Private projects never leave the server. */
+function publicOnly(data: IncomingProjectsSchema): IncomingProjectsSchema {
+  return {
+    projects: data.projects.filter((p) => p.visibility !== "private"),
+  };
+}
+
+async function fetchRemote(): Promise<IncomingProjectsSchema> {
+  const res = await fetch(PORTFOLIO_DATA_URL, {
+    next: { revalidate: PORTFOLIO_REVALIDATE, tags: [PORTFOLIO_TAG] },
+  });
+  if (!res.ok) {
+    throw new Error(`Fetching projects failed: HTTP ${res.status}`);
+  }
+  // raw.githubusercontent serves text/plain, so parse the text ourselves.
+  return parse(JSON.parse(await res.text()), PORTFOLIO_DATA_URL);
+}
+
+export async function getPortfolioData(): Promise<IncomingProjectsSchema> {
+  if (process.env.PORTFOLIO_DATA_SOURCE === "snapshot") {
+    return publicOnly(parse(snapshot, "bundled snapshot"));
   }
 
-  return true;
+  try {
+    return publicOnly(await fetchRemote());
+  } catch (error) {
+    // Loud in development so broken data gets fixed; quiet fallback in prod.
+    if (process.env.NODE_ENV !== "production") throw error;
+    console.error("[portfolio-data] falling back to snapshot:", error);
+    return publicOnly(parse(snapshot, "bundled snapshot"));
+  }
 }
+
+export type { Project };

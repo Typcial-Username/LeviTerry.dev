@@ -13,11 +13,13 @@ import {
   faFileCode,
   faAngleRight,
   faWaveSquare,
+  faBookOpen,
 } from "@fortawesome/free-solid-svg-icons";
 import Link from "next/link";
 import { IconProp } from "@fortawesome/fontawesome-svg-core";
 import { usePathname } from "next/navigation";
 import { Folder } from "../Folder";
+import { EXPLORER_SIZE, ResizeHandle, useWorkbench } from "./Workbench";
 
 // Dynamic file structure configuration
 interface FileItem {
@@ -97,6 +99,20 @@ const fileStructure: FileItem[] = [
     ],
   },
   {
+    name: "Aviation",
+    type: "folder",
+    icon: faAngleDown,
+    children: [
+      {
+        name: "Logbook",
+        path: "/fly/log",
+        icon: faBookOpen,
+        type: "file",
+        iconColor: "var(--clr-icon)",
+      },
+    ],
+  },
+  {
     name: "Tools",
     type: "folder",
     icon: faAngleDown,
@@ -149,6 +165,7 @@ const Explorer = () => {
     {}
   );
   const pathname = usePathname();
+  const { explorerOpen, explorerWidth, setExplorerWidth } = useWorkbench();
 
   useEffect(() => {
     setHost(window.location.host);
@@ -292,12 +309,17 @@ const Explorer = () => {
   };
 
   return (
-    <div id="explorer">
+    <nav
+      id="explorer"
+      aria-label="Explorer"
+      aria-hidden={!explorerOpen}
+      className={styles.explorer}
+    >
       <p className={styles.header}>Explorer</p>
       <button
         className={`${styles.content} ${styles.item} ${styles.dropdown}`}
-        style={{ width: "var(--explorer-width) - 5%" }}
         onClick={() => setHeaderOpen(!headerOpen)}
+        aria-expanded={headerOpen}
       >
         <span>
           {headerOpen ?
@@ -322,7 +344,21 @@ const Explorer = () => {
       >
         {fileStructure.map((item, index) => renderFileItem(item, index))}
       </div>
-    </div>
+
+      {explorerOpen && (
+        <ResizeHandle
+          orientation="vertical"
+          value={explorerWidth}
+          min={EXPLORER_SIZE.min}
+          max={EXPLORER_SIZE.max}
+          defaultValue={EXPLORER_SIZE.default}
+          onResize={setExplorerWidth}
+          label="Resize explorer"
+          controls="explorer"
+          className={styles.handle}
+        />
+      )}
+    </nav>
   );
 };
 
