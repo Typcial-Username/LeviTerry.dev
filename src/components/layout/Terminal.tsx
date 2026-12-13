@@ -1,177 +1,250 @@
 "use client";
-import React, { useRef } from "react";
+
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { Trash2, X } from "lucide-react";
 import styles from "../../styles/Terminal.module.css";
-import { Commands } from "../../../public/secret/commands";
-import dynamic from "next/dynamic";
-import { useEffect } from "react";
+import { OPEN_CONTACT_EVENT, ResizeHandle, TERMINAL_SIZE, useWorkbench } from "./Workbench";
+import {
+  completions,
+  resolveCommand,
+  type LineKind,
+  type TerminalApi,
+} from "../../lib/terminal/commands";
 
-export const Terminal = () => {
-  const [host, setHost] = React.useState("localhost");
-  const terminalValue = useRef<string>("");
+type NewLine =
+  | { kind: "command"; prompt: string; text: string }
+  | { kind: LineKind; text: string };
+type Line = NewLine & { id: number };
 
-  // React.FormEvent<HTMLInputElement>
-  const onSubmit = (event: any) => {
-    event.preventDefault();
-    console.log(event.target);
-  };
+const HISTORY_LIMIT = 50;
+const KIND_CLASS: Record<LineKind, string> = {
+  output: styles.lineOutput,
+  error: styles.lineError,
+  muted: styles.lineMuted,
+};
+const WELCOME = 'Type "help" to see what you can do here.';
 
-  useEffect(() => {
-    setHost(window.location.host);
-    const terminal = document.querySelector(
-      "[data-name=terminal]"
-    ) as HTMLTextAreaElement;
+/** VS Code-style bottom panel. Toggle with Ctrl+` or Ctrl+J, or from the Terminal menu. */
+export function Terminal() {
+  const {
+    terminalOpen,
+    setTerminalOpen,
+    terminalHeight,
+    setTerminalHeight,
+    terminalMaxHeight,
+    terminalClears,
+  } = useWorkbench();
+  const router = useRouter();
+  const pathname = usePathname();
 
-    if (terminal) {
-      terminal.scrollTop = terminal.scrollHeight;
-    }
+  const [host, setHost] = useState("localhost");
+  const [lines, setLines] = useState<Line[]>([{ id: 0, kind: "muted", text: WELCOME }]);
+  const [input, setInput] = useState("");
+  const [history, setHistory] = useState<string[]>([]);
+  const [historyIndex, setHistoryIndex] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const nextId = useRef(1);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const outputRef = useRef<HTMLDivElement>(null);
+
+  const prompt = `visitor@${host}:~${pathname === "/" ? "" : pathname}$`;
+
+  useEffect(() => setHost(window.location.host), []);
+
+  const push = useCallback((line: NewLine) => {
+    setLines((prev) => [...prev, { ...line, id: nextId.current++ }]);
   }, []);
+  const clear = useCallback(() => setLines([]), []);
+
+  // Clear requests from the Terminal menu.
+  useEffect(() => {
+    if (terminalClears > 0) clear();
+  }, [terminalClears, clear]);
+
+  // Focus the prompt when the panel opens.
+  useEffect(() => {
+    if (!terminalOpen) return;
+    const frame = requestAnimationFrame(() => inputRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [terminalOpen]);
+
+  // Keep the newest output in view.
+  useEffect(() => {
+    const el = outputRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lines, terminalOpen]);
+
+  async function run(raw: string) {
+    const text = raw.trim();
+    push({ kind: "command", prompt, text: raw });
+    if (!text) return;
+
+    const nextHistory = [...history.filter((h) => h !== text), text].slice(-HISTORY_LIMIT);
+    setHistory(nextHistory);
+
+    const resolved = resolveCommand(text);
+    if (!resolved) {
+      push({ kind: "error", text: `${text.split(/\s+/)[0]}: command not found. Type "help" for a list.` });
+      return;
+    }
+
+    const api: TerminalApi = {
+      print: (out, kind = "output") => push({ kind, text: out }),
+      clear,
+      close: () => setTerminalOpen(false),
+      navigate: (path) => {
+        // /fly lives under a different root layout, which needs a full load.
+        if (path === "/fly" || path.startsWith("/fly/")) window.location.assign(path);
+        else router.push(path);
+      },
+      openExternal: (url) => window.open(url, "_blank", "noopener,noreferrer"),
+      openContact: () => window.dispatchEvent(new Event(OPEN_CONTACT_EVENT)),
+      history: nextHistory,
+    };
+
+    setBusy(true);
+    try {
+      await resolved.command.run(resolved.args, api);
+    } catch (err) {
+      push({ kind: "error", text: err instanceof Error ? err.message : "Command failed." });
+    } finally {
+      setBusy(false);
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const value = input;
+      setInput("");
+      setHistoryIndex(null);
+      void run(value);
+    } else if (e.key === "ArrowUp") {
+      if (!history.length) return;
+      e.preventDefault();
+      const i = historyIndex === null ? history.length - 1 : Math.max(0, historyIndex - 1);
+      setHistoryIndex(i);
+      setInput(history[i]);
+    } else if (e.key === "ArrowDown") {
+      if (historyIndex === null) return;
+      e.preventDefault();
+      const i = historyIndex + 1;
+      if (i >= history.length) {
+        setHistoryIndex(null);
+        setInput("");
+      } else {
+        setHistoryIndex(i);
+        setInput(history[i]);
+      }
+    } else if (e.key === "Tab") {
+      e.preventDefault();
+      const matches = completions(input);
+      if (matches.length === 1) setInput(`${matches[0]} `);
+      else if (matches.length > 1) {
+        push({ kind: "command", prompt, text: input });
+        push({ kind: "output", text: matches.join("   ") });
+      }
+    } else if (e.ctrlKey && e.key.toLowerCase() === "l") {
+      e.preventDefault();
+      clear();
+    } else if (e.ctrlKey && e.key.toLowerCase() === "c" && !window.getSelection()?.toString()) {
+      e.preventDefault();
+      push({ kind: "command", prompt, text: `${input}^C` });
+      setInput("");
+      setHistoryIndex(null);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      setTerminalOpen(false);
+    }
+  }
 
   return (
-    <div
-      // className="container"
-      data-name="terminal"
-      id={styles.terminal}
-      className="hide"
-      style={{
-        // borderTop: "1px solid whitesmoke",
-        backgroundColor: "var(--clr-bg)",
-        marginLeft: "var(--main-m-left)",
-      }}
+    <section
+      id="terminal"
+      className={`terminal-panel ${styles.panel}`}
+      aria-label="Terminal"
+      hidden={!terminalOpen}
     >
-      <div className={styles.resizer}></div>
-      <span className={styles.topBar}>
-        <p className={styles.header}>Terminal</p>
+      <ResizeHandle
+        orientation="horizontal"
+        value={terminalHeight}
+        min={TERMINAL_SIZE.min}
+        max={terminalMaxHeight}
+        defaultValue={TERMINAL_SIZE.default}
+        onResize={setTerminalHeight}
+        label="Resize terminal"
+        controls="terminal"
+        className={styles.handle}
+      />
 
-        <button id="close-btn" className={styles.close} onClick={closeMenu}>
-          &times;
-        </button>
-      </span>
+      <div className={styles.topBar}>
+        <span className={styles.tab}>Terminal</span>
+        <div className={styles.actions}>
+          <button type="button" onClick={clear} title="Clear (Ctrl+L)" aria-label="Clear terminal">
+            <Trash2 size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setTerminalOpen(false)}
+            title="Close (Ctrl+`)"
+            aria-label="Close terminal"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      </div>
 
-      <form onSubmit={onSubmit} className={styles.text}>
-        <textarea
-          name="terminal"
-          id="terminal"
-          data-name="terminal"
-          onKeyDown={onKeyPress}
-          defaultValue={`visitor@${host}>`}
-          autoComplete={"off"}
-          spellCheck={false}
-          className={styles.text}
-        />
-      </form>
-    </div>
+      {/* Clicking anywhere in the output focuses the prompt, unless text is being selected. */}
+      <div
+        ref={outputRef}
+        className={styles.output}
+        onMouseUp={() => {
+          if (!window.getSelection()?.toString()) inputRef.current?.focus();
+        }}
+      >
+        <div role="log" aria-live="polite" aria-relevant="additions">
+          {lines.map((line) =>
+            line.kind === "command" ? (
+              <p key={line.id} className={styles.line}>
+                <span className={styles.prompt}>{line.prompt}</span> {line.text}
+              </p>
+            ) : (
+              <p key={line.id} className={`${styles.line} ${KIND_CLASS[line.kind]}`}>
+                {line.text}
+              </p>
+            ),
+          )}
+        </div>
+
+        <div className={styles.inputRow}>
+          <label htmlFor="terminal-input" className={styles.prompt}>
+            {prompt}
+          </label>
+          <input
+            ref={inputRef}
+            id="terminal-input"
+            className={styles.input}
+            value={input}
+            onChange={(e) => {
+              setInput(e.target.value);
+              setHistoryIndex(null);
+            }}
+            onKeyDown={onKeyDown}
+            disabled={busy}
+            autoComplete="off"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            aria-describedby="terminal-hint"
+          />
+          <span id="terminal-hint" className="sr-only">
+            Type help for commands. Up and down arrows recall history, Tab completes.
+          </span>
+        </div>
+      </div>
+    </section>
   );
-  
-  function closeMenu() {
-    // const btn = document.getElementById('close-btn')\
-    const terminal = document.getElementById(styles.terminal);
-  
-    terminal?.classList.add("hide");
-  }
-  
-  function onKeyPress(event: React.KeyboardEvent) {
-    // console.log({ key: event.key })
-    if (event.key === "Enter") {
-      let foundCommand = false;
-  
-      const target = event.target as HTMLTextAreaElement;
-  
-      const lines = target.value.split("\n");
-  
-      let content = removePunctuation(lines[lines.length - 1].toLowerCase());
-      let splitContent = content.split(">");
-  
-      if (splitContent.length > 1) {
-        content = splitContent[1].trim();
-      } else {
-        content = content.trim();
-      }
-  
-      Commands.forEach((command) => {
-        if (
-          command.name.toLowerCase() === content ||
-          command.synonyms.includes(content)
-        ) {
-          foundCommand = true;
-          if (command.content.includes("redirect")) {
-            const path = command.content.split("redirect ")[1];
-  
-            if (path.startsWith("http")) {
-              target.value += `\nRedirecting to ${path}\n${target.defaultValue}`;
-              window.open(path, "_blank");
-              return;
-            }
-  
-            target.value += `\nRedirecting to ${path}\nname@${host} `;
-            // target.value += `\nname@${hostname}>`;
-  
-            window.location.href = path;
-  
-            return;
-          }
-  
-          terminalWrite(target, "\n" + command.content, 15);
-          return;
-        }
-      });
-  
-      if (!foundCommand) {
-        console.log("Command not found." + content);
-        terminalWrite(target, "\nCommand not found.", 0);
-      }
-  }
-  
-  function terminalWrite(
-    element: HTMLTextAreaElement,
-    text: string,
-    speed: number
-  ) {
-    element.disabled = true;
-    let interval: NodeJS.Timeout = setTimeout(() => {}, 0);
-    // slowly add the text to the terminal
-  
-    if (text.length <= 0) {
-      clearTimeout(interval);
-      element.disabled = false;
-      element.value += `\nvisitor@${host} > `;
-    } else {
-      interval = setTimeout(() => {
-        let char = text.substring(0, 1);
-  
-        element.value += char;
-  
-        terminalWrite(element, text.substring(1, text.length), speed);
-      }, speed);
-    }
-  }
-  
-  function removePunctuation(text: string): string {
-    return text.replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g, "");
-  }
-};
 }
-
-// function makeResizableDiv() {
-//   const resizer = document?.querySelector(".resizer") as HTMLDivElement;
-//   resizer.addEventListener("mousedown", () => {
-//     resizer.addEventListener("mousemove", resize);
-//     window.addEventListener("mousemove", resize);
-//     window.addEventListener("mouseup", stopResize);
-//   })
-
-//   function resize(event: MouseEvent) {
-//     const terminal = document?.querySelector(".terminal") as HTMLDivElement;
-//     const terminalText = document?.querySelector(".text") as HTMLTextAreaElement;
-
-//     const originalY = terminal.getBoundingClientRect().top;
-//     const originalMouseY = event.clientY;
-
-//     terminal.style.height = originalY + (event.clientY - originalMouseY) + "px";
-//   }
-
-//   function stopResize() {
-//     window.removeEventListener("mousemove", resize);
-//   }
-// }
-
-// makeResizableDiv()

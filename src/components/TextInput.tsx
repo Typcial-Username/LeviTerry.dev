@@ -25,29 +25,19 @@ type TextInputType =
   | "url"
   | "week";
 
-interface TextInputProps extends React.HTMLProps<HTMLInputElement> {
-  name?: string;
+interface TextInputProps
+  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "type"> {
   type?: TextInputType;
-  placeholder?: string;
-  autocomplete?: string;
-  id?: string;
 }
 
-export const TextInput = ({
-  name,
-  type,
-  placeholder,
-  autocomplete = "off",
-  id,
-}: TextInputProps) => {
+/** Styled <input>. Every standard input prop (onChange, value, required...) is passed through. */
+export const TextInput = ({ type = "text", autoComplete = "off", className, ...props }: TextInputProps) => {
   return (
     <input
-      className={styles.input}
-      name={name ? name : ""}
-      type={type ? type : "text"}
-      placeholder={placeholder ? placeholder : ""}
-      autoCapitalize={autocomplete}
-      id={id ? id : ""}
+      {...props}
+      type={type}
+      autoComplete={autoComplete}
+      className={className ? `${styles.input} ${className}` : styles.input}
     />
   );
 };

@@ -2,12 +2,13 @@ name: Levi Terry
 
 education:
   school: University of Advancing Technology (UAT)
-  degree: Robotics and Embedded Systems (B.S.) - Digital Maker and Fabrication (B.S.)
+  degrees:
+    - B.S. Robotics and Embedded Systems
+    - B.S. Digital Maker and Fabrication
   universityWebsite: https://www.uat.edu/
-  year: Senior
-  expectedGraduation: May 2026
+  graduated: Summer 2026
 
-  hobbies: ["Programming", "Gaming"]
+  hobbies: ["Programming", "Gaming", "Off Roading", "Flying"]
   skills:
     programmingLanguages:
       - JavaScript

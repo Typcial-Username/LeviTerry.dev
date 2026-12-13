@@ -165,15 +165,20 @@ a:hover {
 
 .app-layout {
   display: grid;
-  grid-template-columns: auto auto 1fr;
-  grid-template-rows: auto auto 1fr;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  /* Fill the viewport exactly; only the panes scroll, never the page. */
   height: 100vh;
-  width: 100vw;
+  height: 100dvh;
+  width: 100%;
+  overflow: hidden;
   gap: 0;
-  grid-template-areas:
-    "helpbar helpbar helpbar"
-    "header header header"
-    "sidebar explorer main";
+  /* The menu bar spans the top; the sidebar runs from under it to the
+     bottom edge on the far left.
+       helpbar  helpbar  helpbar
+       sidebar  explorer header
+       sidebar  explorer main
+       sidebar  explorer terminal */
   /* width: calc(100% - calc(var(--main-m-left))); */
   /* margin-left: var(--main-m-left); */
   /* top: calc(var(--main-m-top));
@@ -182,7 +187,9 @@ a:hover {
   min-height: 100%; */
 }
 
-.grid {
+/* Named .content-grid (not .grid) so it doesn't clash with Tailwind's
+   `grid` utility, which shadcn components such as DialogContent rely on. */
+.content-grid {
   display: grid;
   align-items: left;
   justify-content: left;
@@ -205,27 +212,96 @@ a:hover {
 }
 .sidebar {
   grid-column: 1;
-  grid-row: 2 / -1;
+  grid-row: 2 / -1; /* under the menu bar, down to the bottom edge */
   border: 0.125rem solid var(--clr-outline);
 }
 .explorer {
   grid-column: 2;
   grid-row: 2 / -1;
+  position: relative;
   width: var(--explorer-width);
+  overflow: hidden;
   border: 0.125rem solid var(--clr-outline);
+}
+
+/* Collapsed: the column closes to nothing and its contents leave the tab order. */
+.app-layout[data-explorer="collapsed"] .explorer {
+  width: 0;
+  border-width: 0;
+  visibility: hidden;
+}
+
+/* Animate only after the saved layout is restored (Workbench sets data-animate).
+   Opening shows the contents at once; closing hides them after the slide. */
+.app-layout[data-animate] .explorer {
+  transition:
+    width 160ms ease,
+    visibility 0s;
+}
+.app-layout[data-animate][data-explorer="collapsed"] .explorer {
+  transition:
+    width 160ms ease,
+    visibility 0s linear 160ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-layout[data-animate] .explorer {
+    transition: none;
+  }
 }
 .main-content {
   grid-column: 3;
   grid-row: 3;
+  min-height: 0;
   overflow-y: auto;
   width: 100%;
   padding-left: 2.5rem;
   border: 0.125rem solid var(--clr-outline);
-  place-items: center;
+  /* No place-items here: browsers now apply justify-items to block layout,
+     which centred children at their max-content width and pushed them past
+     both edges of the pane. */
+}
+
+.terminal-panel {
+  grid-column: 3;
+  grid-row: 4;
+}
+
+/* Splitters for the explorer and terminal (ResizeHandle in Workbench.tsx). */
+.resize-handle {
+  touch-action: none;
+  background: transparent;
+  transition: background-color 120ms ease 80ms;
+}
+.resize-handle--vertical {
+  width: 6px;
+  cursor: col-resize;
+}
+.resize-handle--horizontal {
+  height: 6px;
+  cursor: row-resize;
+}
+.resize-handle:hover,
+.resize-handle:focus-visible,
+body[data-resizing] .resize-handle:active {
+  background-color: var(--clr-json-key);
+  outline: none;
+}
+body[data-resizing] {
+  user-select: none;
+}
+body[data-resizing="vertical"] {
+  cursor: col-resize;
+}
+body[data-resizing="horizontal"] {
+  cursor: row-resize;
+}
+/* Iframes (e.g. the SIP pitch) would swallow pointer events mid-drag. */
+body[data-resizing] iframe {
+  pointer-events: none;
 }
 
 @media (max-width: 600px) {
-  .grid {
+  .content-grid {
     width: 100%;
     grid-template-rows: repeat(auto-fill, minmax(200px, 1fr));
   }

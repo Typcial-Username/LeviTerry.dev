@@ -2,21 +2,28 @@
 import { FilesIcon, SettingsIcon, MessagesSquare } from "lucide-react";
 
 import styles from "../../styles/Sidebar.module.css";
-import { ChangeEvent, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 // import { Tooltip } from "../ui/Tooltip";
 // import { Dropdown } from "../Dropdown";
 import { TextInput } from "../TextInput";
-import { Dialog, DialogContent, DialogClose } from "../ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
+import { OPEN_CONTACT_EVENT, useWorkbench } from "./Workbench";
 // import { useReCaptcha } from "next-recaptcha-v3";
 
 const Sidebar = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   const [option, setOption] = useState("files");
+  const { explorerOpen, toggleExplorer } = useWorkbench();
 
   const [contactName, setContactName] = useState("");
   const [contactEmail, setContactEmail] = useState("");
   const [contactMessage, setContactMessage] = useState("");
+  const [contactStatus, setContactStatus] = useState<
+    | { kind: "idle" | "sending" | "sent" }
+    | { kind: "error"; message: string }
+  >({ kind: "idle" });
+  const [theme, setThemeState] = useState("dark");
 
   // const { executeRecaptcha } = useReCaptcha(process.env.RECAPTCHA_SITE_KEY);
 
@@ -27,20 +34,34 @@ const Sidebar = () => {
       // console.log({ key: process.env.RECAPTCHA_SITE_KEY });
       // const token = await executeRecaptcha('contact_form')
 
-      fetch("/api/contact", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          data: {
-            name: contactName,
-            email: contactEmail,
-            message: contactMessage,
-          },
-          // token
-        }),
-      });
+      const form = event.currentTarget;
+      setContactStatus({ kind: "sending" });
+      try {
+        const res = await fetch("/api/contact", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            data: {
+              name: contactName,
+              email: contactEmail,
+              message: contactMessage,
+            },
+            // token
+          }),
+        });
+        const body = (await res.json().catch(() => ({}))) as { message?: string };
+        if (!res.ok) throw new Error(body.message ?? "Something went wrong.");
+        form.reset();
+        setContactName("");
+        setContactEmail("");
+        setContactMessage("");
+        setContactStatus({ kind: "sent" });
+      } catch (err) {
+        setContactStatus({
+          kind: "error",
+          message: err instanceof Error ? err.message : "Something went wrong.",
+        });
+      }
     },
     [contactName, contactEmail, contactMessage /*executeRecaptcha*/]
   );
@@ -63,58 +84,17 @@ const Sidebar = () => {
 
     // Set the theme
     setTheme(selectedTheme);
+    setThemeState(selectedTheme);
 
-    const themeChanger = document.getElementById("theme") as HTMLSelectElement;
-
-    if (themeChanger) themeChanger.value = selectedTheme;
-
-    // Add click-outside-to-close functionality for dialogs
-    const handleDialogClickOutside = (e: MouseEvent) => {
-      const contactDialog = document.getElementById(
-        "contact"
-      ) as HTMLDialogElement;
-      const settingsDialog = document.getElementById(
-        "settings"
-      ) as HTMLDialogElement;
-
-      // Check if contact dialog is open and click is outside
-      if (contactDialog?.open && e.target === contactDialog) {
-        contactDialog.close();
-      }
-
-      // Check if settings dialog is open and click is outside
-      if (settingsDialog?.open && e.target === settingsDialog) {
-        settingsDialog.close();
-      }
-    };
-
-    // Add keyboard support (Escape key to close)
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        const contactDialog = document.getElementById(
-          "contact"
-        ) as HTMLDialogElement;
-        const settingsDialog = document.getElementById(
-          "settings"
-        ) as HTMLDialogElement;
-
-        if (contactDialog?.open) {
-          contactDialog.close();
-        }
-        if (settingsDialog?.open) {
-          settingsDialog.close();
-        }
-      }
-    };
+    // The terminal's "contact" command asks for the contact dialog.
+    const openContact = () => setContactOpen(true);
 
     // Add event listeners
-    document.addEventListener("click", handleDialogClickOutside);
-    document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener(OPEN_CONTACT_EVENT, openContact);
 
     // Cleanup event listeners on unmount
     return () => {
-      document.removeEventListener("click", handleDialogClickOutside);
-      document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener(OPEN_CONTACT_EVENT, openContact);
     };
   }, []);
 
@@ -129,11 +109,11 @@ const Sidebar = () => {
               <div id="files" className={styles.button}>
                 <button
                   className={styles.button}
-                  onClick={() => {
-                    toggleExplorer();
-                  }}
-                  aria-label="Files"
-                  title="Explorer"
+                  onClick={toggleExplorer}
+                  aria-label="Toggle explorer"
+                  aria-controls="explorer"
+                  aria-expanded={explorerOpen}
+                  title="Explorer (Ctrl+B)"
                 >
                   <FilesIcon size={32} />
                 </button>
@@ -227,15 +207,19 @@ const Sidebar = () => {
       </div>
 
       {/* Contact Modal */}
-      <Dialog open={contactOpen}>
-        <DialogContent>
-          <DialogClose />
-
-          <h1 className={styles.modalHeader}>Contact Me</h1>
+      <Dialog
+        open={contactOpen}
+        onOpenChange={(open) => {
+          setContactOpen(open);
+          if (!open && contactStatus.kind !== "sending") setContactStatus({ kind: "idle" });
+        }}
+      >
+        <DialogContent className={`${styles.dialog} ${styles.dialogWide}`}>
+          <DialogTitle className={styles.modalHeader}>Contact Me</DialogTitle>
 
           {/* Contact Form */}
           <form
-            className={styles.contactForm}
+            className={`${styles.dialogBody} ${styles.contactForm}`}
             id="contact-form"
             onSubmit={onContactFormSubmit}
           >
@@ -247,6 +231,8 @@ const Sidebar = () => {
                 type="text"
                 name="name"
                 placeholder="Your name"
+                autoComplete="name"
+                required
                 onChange={(e) =>
                   setContactName((e.target as HTMLInputElement).value)
                 }
@@ -261,6 +247,8 @@ const Sidebar = () => {
                 type="email"
                 name="email"
                 placeholder="you@yourdomain.com"
+                autoComplete="email"
+                required
                 onChange={(e) =>
                   setContactEmail((e.target as HTMLInputElement).value)
                 }
@@ -276,35 +264,57 @@ const Sidebar = () => {
                 name="message"
                 placeholder="Your message here..."
                 rows={5}
+                required
                 onChange={(e) =>
                   setContactMessage((e.target as HTMLTextAreaElement).value)
                 }
               />
             </div>
 
+            {contactStatus.kind === "sent" && (
+              <p className={styles.formStatus} role="status">
+                Thanks! Your message is on its way.
+              </p>
+            )}
+            {contactStatus.kind === "error" && (
+              <p className={`${styles.formStatus} ${styles.formError}`} role="alert">
+                {contactStatus.message}
+              </p>
+            )}
+
             {/* Submit Button */}
-            <button type="submit" className={styles.submitButton}>
-              Send Message
+            <button
+              type="submit"
+              className={styles.submitButton}
+              disabled={contactStatus.kind === "sending"}
+            >
+              {contactStatus.kind === "sending" ? "Sending…" : "Send Message"}
             </button>
           </form>
         </DialogContent>
       </Dialog>
 
       {/* Settings Modal*/}
-      <Dialog open={settingsOpen}>
-        {/* Close Button */}
-        <DialogContent>
-          <h1 className={styles.modalHeader}>Settings</h1>
+      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <DialogContent className={styles.dialog}>
+          <DialogTitle className={styles.modalHeader}>Settings</DialogTitle>
 
           {/* Settings Form */}
-          <form className={styles.settingsForm}>
+          <form
+            className={`${styles.dialogBody} ${styles.settingsForm}`}
+            onSubmit={(e) => e.preventDefault()}
+          >
             <div className={styles.formGroup}>
               <label htmlFor="theme">Theme</label>
               <select
                 name="theme"
                 id="theme"
                 className={styles.select}
-                onChange={onThemeChange}
+                value={theme}
+                onChange={(e) => {
+                  setTheme(e.target.value);
+                  setThemeState(e.target.value);
+                }}
               >
                 <option value="light">Light</option>
                 <option value="dark">Dark</option>
@@ -345,41 +355,5 @@ const setTheme = (theme: string) => {
   // Save the theme to localStorage
   localStorage.setItem("theme", theme);
 };
-
-const onThemeChange = (e: ChangeEvent<HTMLSelectElement>) => {
-  // Get the selected theme from the select element
-  const elm = document.getElementById("theme") as HTMLSelectElement;
-  // Set the theme
-  setTheme(elm?.value);
-
-  // e.target.value = elm.value;
-};
-
-function openSettings() {
-  // Retrieve the settings dialog
-  const settings = document.getElementById("settings") as HTMLDialogElement;
-
-  // Open the Modal
-  settings?.showModal();
-}
-
-function toggleExplorer() {
-  const root = document.documentElement;
-  const explorer = document.getElementById("explorer") as HTMLDivElement;
-
-  if (!explorer) return;
-
-  const isCollapsed = explorer.classList.contains("collapsed");
-
-  if (isCollapsed) {
-    // Expand
-    explorer.classList.remove("collapsed");
-    root.style.setProperty("--explorer-width", "15rem");
-  } else {
-    // Collapse
-    explorer.classList.add("collapsed");
-    root.style.setProperty("--explorer-width", "2.5rem"); // keep the column
-  }
-}
 
 export default Sidebar;

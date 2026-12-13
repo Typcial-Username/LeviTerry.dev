@@ -17,8 +17,8 @@
     "incremental": true,
     "paths": {
       "@/*": ["./*"],
-      "@components/*": ["./src/components"],
-      "@styles/*": ["./src/styles"]
+      "@components/*": ["./src/components/*"],
+      "@styles/*": ["./src/styles/*"]
     },
     "plugins": [
       {
@@ -27,15 +27,17 @@
     ]
   },
   "include": [
-    "./components/*.tsx",
-    "./pages/*.ts",
-    "./pages/*.tsx",
-    "./public/secret/*.ts",
     "next-env.d.ts",
-    "pages/tools/sound-modulator.tsx",
-    "pages/uat/sip.tsx",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "public/**/*.ts",
     ".next/types/**/*.ts",
     "**/*.d.ts"
   ],
-  "exclude": ["node_modules"]
+  "exclude": [
+    "node_modules",
+    // Unrouted, and still passes GitHub RepositoryNode to ProjectCard (which now takes Project).
+    // Remove when the gallery is revived.
+    "src/app/(dev)/gallery/!page.tsx"
+  ]
 }

@@ -10,6 +10,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 
 import styles from "../../styles/HelpBar.module.css";
+import { useWorkbench } from "./Workbench";
 
 interface KeyboardShortcut {
   command: string;
@@ -23,6 +24,7 @@ const HelpBar = () => {
   const [shortcutsDialogOpen, setShortcutsDialogOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const router = useRouter();
+  const { toggleTerminal, setTerminalOpen, clearTerminal } = useWorkbench();
 
   const keyboardShortcuts: KeyboardShortcut[] = [
     {
@@ -57,15 +59,6 @@ const HelpBar = () => {
 
   const navigateTo = (path: string) => {
     router.push(path);
-  };
-
-  const toggleTerminal = () => {
-    const terminal = document.querySelector(
-      "[data-name=terminal]"
-    ) as HTMLElement;
-    if (terminal) {
-      terminal.classList.toggle("hide");
-    }
   };
 
   return (
@@ -142,11 +135,21 @@ const HelpBar = () => {
                 <span className={styles.shortcut}>Ctrl+`</span>
               </DropdownMenu.Item>
               <DropdownMenu.Separator className={styles.dropdownSeparator} />
-              <DropdownMenu.Item className={styles.dropdownItem}>
+              <DropdownMenu.Item
+                className={styles.dropdownItem}
+                onClick={() => {
+                  clearTerminal();
+                  setTerminalOpen(true);
+                }}
+              >
                 New Terminal
               </DropdownMenu.Item>
-              <DropdownMenu.Item className={styles.dropdownItem}>
+              <DropdownMenu.Item
+                className={styles.dropdownItem}
+                onClick={clearTerminal}
+              >
                 Clear Terminal
+                <span className={styles.shortcut}>Ctrl+L</span>
               </DropdownMenu.Item>
             </DropdownMenu.Content>
           </DropdownMenu.Portal>

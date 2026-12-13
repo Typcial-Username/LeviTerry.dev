@@ -1,18 +1,22 @@
-#explorer {
-  background-color: var(--clr-explorer);
+/* The grid column (.explorer in globals.css) animates its width and clips
+   this panel; the panel keeps its own width so items don't reflow while
+   collapsing. */
+.explorer {
   width: var(--explorer-width);
-  margin-left: 2.5rem;
-  position: sticky;
-  resize: horizontal;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  z-index: 2;
-  border: 1px solid red;
+  background-color: var(--clr-explorer);
 }
 
-.explorer.collapsed {
-  width: 0;
-  padding: 0;
+.handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
 }
 
 .header {
